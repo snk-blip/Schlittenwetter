@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Schlittenwetter">
+<title>Schlittenwetter Nordhessen</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--tx:#1c1c1a;--tx2:#5f5e5a;--bd:#d9d7cf;--g2:#2f7d32;--g1:#6aa84f;--g0:#d99a1f;--gn:#9a9a95;--acc:#185fa5}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#201f1e;--tx:#ececea;--tx2:#a5a49e;--bd:#3a3936;--g2:#5fbf63;--g1:#8cc66d;--g0:#e6b04a;--gn:#7d7d78;--acc:#7db7ee}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+main{max-width:900px;margin:0 auto;padding:16px}
+h1{font-size:22px;font-weight:500;margin:0 0 4px}
+.sub{color:var(--tx2);font-size:14px;margin:0 0 16px}
+.sum{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px 16px;margin-bottom:16px}
+.sum b{font-weight:500}
+.sum .big{font-size:18px;font-weight:500;margin:0 0 4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:12px}
+@media (max-width:480px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.name{font-weight:500}
+.meta{color:var(--tx2);font-size:13px}
+.now{display:flex;align-items:center;gap:8px;margin:6px 0 10px;font-size:14px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.days{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px;text-align:center}
+.d{font-size:11px;color:var(--tx2);padding:4px 0;border-radius:6px;border:1px solid transparent}
+.d .wd{display:block}
+.d .bar{display:block;height:6px;border-radius:3px;margin:4px 3px}
+.d .v{display:block;color:var(--tx);font-size:12px;font-weight:500}
+.d .t{display:block}
+.d.past{opacity:.55}
+.d.today{border-color:var(--acc)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--tx2);margin:16px 0 8px}
+.legend span{display:flex;align-items:center;gap:6px}
+.note{font-size:13px;color:var(--tx2)}
+button{font:inherit;background:transparent;color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--tx2)}
+.err{color:#a32d2d}
+@media (prefers-color-scheme:dark){.err{color:#f09595}}
+</style>
+</head>
+<body>
+<main>
+<h1>Schlittenwetter Nordhessen</h1>
+<p class="sub" id="stand">Daten werden geladen</p>
+<div class="sum" id="sum"></div>
+<div style="margin-bottom:12px"><button id="reload" type="button">Aktualisieren</button></div>
+<div class="grid" id="grid"></div>
+<div class="legend">
+  <span><i class="dot" style="background:var(--g2)"></i>ab 15 cm: sehr gut</span>
+  <span><i class="dot" style="background:var(--g1)"></i>8 bis 14 cm: gut</span>
+  <span><i class="dot" style="background:var(--g0)"></i>3 bis 7 cm: grenzwertig</span>
+  <span><i class="dot" style="background:var(--gn)"></i>unter 3 cm: zu wenig</span>
+</div>
+<p class="note">Bewertung nach Schneehöhe um 12 Uhr. Je Tag darunter: Höchsttemperatur und Neuschnee. Schneehöhen sind Modellwerte, keine Messungen vor Ort; im Gelände (Waldschatten, Südhänge) kann der Schnee abweichen. Bei Höchsttemperaturen über 3 °C schmilzt Schnee schnell. Quelle: Open-Meteo (open-meteo.com).</p>
+</main>
+<script>
+var ORTE=[
+{n:"Kassel",lat:51.3127,lon:9.4797,h:160},
+{n:"Hann. Münden",lat:51.4167,lon:9.65,h:125},
+{n:"Witzenhausen",lat:51.34,lon:9.86,h:150},
+{n:"Hofgeismar",lat:51.49,lon:9.38,h:150},
+{n:"Bad Arolsen",lat:51.38,lon:9.01,h:270},
+{n:"Eschwege",lat:51.19,lon:10.05,h:170},
+{n:"Kaufunger Wald",lat:51.28,lon:9.70,h:480},
+{n:"Hoher Meißner",lat:51.23,lon:9.85,h:700}
+];
+function bewerte(cm){
+  if(cm===null||isNaN(cm))return{c:"var(--gn)",l:"keine Daten",k:-1};
+  if(cm>=15)return{c:"var(--g2)",l:"sehr gut",k:3};
+  if(cm>=8)return{c:"var(--g1)",l:"gut",k:2};
+  if(cm>=3)return{c:"var(--g0)",l:"grenzwertig",k:1};
+  return{c:"var(--gn)",l:"zu wenig",k:0};
+}
+function fmt(x){return x===null?"–":(Math.round(x*10)/10).toString().replace(".",",");}
+function wd(day){return new Date(day+"T12:00:00").toLocaleDateString("de-DE",{weekday:"short",day:"numeric",month:"numeric"});}
+function wdKurz(day){return new Date(day+"T12:00:00").toLocaleDateString("de-DE",{weekday:"short"});}
+function wdLang(day){return new Date(day+"T12:00:00").toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"});}
+async function lade(){
+  var sum=document.getElementById("sum"),grid=document.getElementById("grid"),stand=document.getElementById("stand");
+  stand.textContent="Daten werden geladen";
+  var url="https://api.open-meteo.com/v1/forecast?latitude="+ORTE.map(function(o){return o.lat}).join(",")
+   +"&longitude="+ORTE.map(function(o){return o.lon}).join(",")
+   +"&elevation="+ORTE.map(function(o){return o.h}).join(",")
+   +"&daily=snowfall_sum,temperature_2m_max&hourly=snow_depth&timezone=Europe%2FBerlin&past_days=3&forecast_days=7";
+  var data;
+  try{
+    var r=await fetch(url);
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    data=await r.json();
+    if(!Array.isArray(data))data=[data];
+  }catch(e){
+    sum.innerHTML='<p class="err">Wetterdaten konnten nicht geladen werden ('+e.message+'). Seite später erneut aktualisieren.</p>';
+    grid.innerHTML="";stand.textContent="";return;
+  }
+  var nowStr=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Berlin",dateStyle:"short",timeStyle:"short"}).format(new Date());
+  var parts=nowStr.split(" "),heute=parts[0],stdKey=heute+"T"+parts[1].slice(0,2)+":00";
+  stand.textContent="Stand: "+new Date().toLocaleString("de-DE",{timeZone:"Europe/Berlin",dateStyle:"medium",timeStyle:"short"})+" Uhr";
+  var info=[];
+  grid.innerHTML="";
+  data.forEach(function(d,i){
+    var o=ORTE[i];
+    var hi=d.hourly.time.indexOf(stdKey);
+    var jetzt=hi>=0&&d.hourly.snow_depth[hi]!==null?d.hourly.snow_depth[hi]*100:null;
+    var tage=d.daily.time.map(function(day,k){
+      var ix=d.hourly.time.indexOf(day+"T12:00");
+      var s=ix>=0&&d.hourly.snow_depth[ix]!==null?d.hourly.snow_depth[ix]*100:null;
+      return{day:day,s:s,tmax:d.daily.temperature_2m_max[k],neu:d.daily.snowfall_sum[k]};
+    });
+    var naechster=null;
+    tage.forEach(function(t){if(!naechster&&t.day>=heute&&t.s!==null&&t.s>=8)naechster=t;});
+    info.push({o:o,jetzt:jetzt,naechster:naechster});
+    var b=bewerte(jetzt);
+    var html='<div class="head"><span class="name">'+o.n+'</span><span class="meta">'+o.h+' m</span></div>'
+     +'<div class="now"><i class="dot" style="background:'+b.c+'"></i><span>Jetzt: '+fmt(jetzt)+' cm, '+b.l+'</span></div>'
+     +'<div class="days">';
+    tage.forEach(function(t){
+      var bt=bewerte(t.s);
+      var cls="d"+(t.day<heute?" past":"")+(t.day===heute?" today":"");
+      html+='<div class="'+cls+'" title="'+wd(t.day)+'"><span class="wd">'+wdKurz(t.day)+'</span>'
+       +'<span class="bar" style="background:'+bt.c+'"></span>'
+       +'<span class="v">'+fmt(t.s)+'</span>'
+       +'<span class="t">'+(t.tmax===null?"–":Math.round(t.tmax)+"°")+'</span>'
+       +'<span class="t">'+(t.neu>0?"+"+fmt(t.neu):"")+'</span></div>';
+    });
+    html+='</div>';
+    var c=document.createElement("div");c.className="card";c.innerHTML=html;grid.appendChild(c);
+  });
+  var jetztOk=info.filter(function(x){return x.jetzt!==null&&x.jetzt>=8}).map(function(x){return x.o.n});
+  var frueh=null;
+  info.forEach(function(x){if(x.naechster&&(!frueh||x.naechster.day<frueh.day))frueh=x.naechster;});
+  var fruehOrte=frueh?info.filter(function(x){return x.naechster&&x.naechster.day===frueh.day}).map(function(x){return x.o.n}):[];
+  var h='';
+  if(jetztOk.length){
+    h+='<p class="big">Aktuell genug Schnee zum Schlittenfahren</p><p>Ab 8 cm: <b>'+jetztOk.join(", ")+'</b>.</p>';
+  }else if(frueh){
+    h+='<p class="big">Aktuell zu wenig Schnee</p><p>Voraussichtlich ab <b>'+wdLang(frueh.day)+'</b> (8 cm oder mehr): <b>'+fruehOrte.join(", ")+'</b>.</p>';
+  }else{
+    h+='<p class="big">Aktuell und in den nächsten 7 Tagen zu wenig Schnee</p><p>Kein Ort in der Auswahl erreicht 8 cm Schneehöhe.</p>';
+  }
+  sum.innerHTML=h;
+}
+document.getElementById("reload").addEventListener("click",lade);
+lade();
+</script>
+</body>
+</html>
